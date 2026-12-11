@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
-import { ExternalLinkIcon, MailIcon } from "lucide-react"
+import { ExternalLinkIcon, MailIcon, MenuIcon, XIcon } from "lucide-react"
 
 import { content, LANGUAGES, type Language, type SiteContent } from "@/content"
 import { detectInitialLanguage, persistLanguage } from "@/lib/language"
@@ -201,15 +201,39 @@ function SiteHeader({
   onLanguageChange: (language: Language) => void
 }) {
   const isHome = route === "home"
-  const activeSection = useActiveSection(HOME_SECTION_IDS)
+  const activeSection = useActiveSection(HOME_SECTION_IDS, 96)
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  useEffect(() => {
+    setMenuOpen(false)
+  }, [route, language])
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false)
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [menuOpen])
 
   return (
-    <header className="relative z-40 px-4 pt-3.5 md:px-8">
+    <header className="site-header-glass fixed inset-x-0 top-0 z-50">
       <nav
-        className="mx-auto flex w-full max-w-[1136px] items-center justify-between gap-3 rounded-full border border-white/12 bg-[rgba(12,17,32,0.6)] px-4 py-2.5 backdrop-blur-[18px] sm:px-6"
+        className="mx-auto flex h-[var(--site-header-height)] w-full max-w-[1200px] items-center justify-between gap-3 px-4 md:px-8"
         aria-label="Primary"
       >
-        <a href="/" className="flex shrink-0 items-center focus-neon rounded-md" aria-label="Edukera">
+        <a
+          href="/"
+          className="focus-neon flex shrink-0 items-center rounded-md"
+          aria-label="Edukera"
+        >
           <img src="/img/logo.png" alt="Edukera" className="h-6 w-auto sm:h-7" />
         </a>
 
@@ -220,7 +244,7 @@ function SiteHeader({
                 <a
                   href={`#${section.id}`}
                   className={cn(
-                    "rounded-md transition hover:text-white focus-neon",
+                    "focus-neon rounded-md transition hover:text-white",
                     activeSection === section.id && "text-white"
                   )}
                   aria-current={
@@ -246,7 +270,7 @@ function SiteHeader({
                 type="button"
                 onClick={() => onLanguageChange(candidate)}
                 className={cn(
-                  "rounded-full px-2.5 py-1 uppercase transition focus-neon",
+                  "focus-neon rounded-full px-2.5 py-1 uppercase transition",
                   language === candidate
                     ? "bg-white/12 text-white"
                     : "hover:text-white"
@@ -260,12 +284,64 @@ function SiteHeader({
           <NeonButton
             href={appUrl}
             external
-            className="max-w-[46vw] truncate px-3 py-2 text-xs sm:max-w-none sm:px-5 sm:py-2.5 sm:text-sm"
+            className="hidden px-5 py-2.5 text-sm sm:inline-flex"
           >
             {copy.nav.launchApp}
           </NeonButton>
+          {isHome && (
+            <button
+              type="button"
+              className="focus-neon inline-flex size-10 items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-white md:hidden"
+              aria-expanded={menuOpen}
+              aria-controls="mobile-nav-menu"
+              aria-label={menuOpen ? copy.nav.closeMenu : copy.nav.openMenu}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {menuOpen ? (
+                <XIcon className="size-5" />
+              ) : (
+                <MenuIcon className="size-5" />
+              )}
+            </button>
+          )}
         </div>
       </nav>
+
+      {isHome && menuOpen && (
+        <div
+          id="mobile-nav-menu"
+          className="border-t border-white/12 md:hidden"
+        >
+          <ul className="mx-auto flex max-w-[1200px] flex-col gap-1 px-4 py-3">
+            {HOME_NAV_SECTIONS.map((section) => (
+              <li key={section.id}>
+                <a
+                  href={`#${section.id}`}
+                  className={cn(
+                    "focus-neon block rounded-xl px-3 py-3 text-base font-medium text-[#8d9bb5] transition hover:bg-white/[0.06] hover:text-white",
+                    activeSection === section.id && "bg-white/[0.06] text-white"
+                  )}
+                  aria-current={
+                    activeSection === section.id ? "true" : undefined
+                  }
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {section.label(copy)}
+                </a>
+              </li>
+            ))}
+            <li className="pt-2 sm:hidden">
+              <NeonButton
+                href={appUrl}
+                external
+                className="w-full justify-center px-5 py-3 text-sm"
+              >
+                {copy.nav.launchApp}
+              </NeonButton>
+            </li>
+          </ul>
+        </div>
+      )}
     </header>
   )
 }
@@ -297,7 +373,7 @@ function HeroSection({ copy }: { copy: SiteContent }) {
   return (
     <section
       id="index-banner"
-      className="relative overflow-x-clip px-4 pt-16 pb-16 md:px-8 md:pt-[110px] md:pb-[110px]"
+      className="relative overflow-x-clip px-4 pt-[calc(var(--site-header-height)+2.5rem)] pb-16 md:px-8 md:pt-[calc(var(--site-header-height)+4.5rem)] md:pb-[110px]"
     >
       <div className="mx-auto grid max-w-[1200px] items-center gap-12 lg:grid-cols-[1fr_1.05fr] lg:gap-[50px]">
         <div className="animate-neon-fade-up flex flex-col gap-6">
@@ -704,7 +780,7 @@ function FinalCtaSection({ copy }: { copy: SiteContent }) {
 
 function LegalPage({ copy }: { copy: SiteContent }) {
   return (
-    <main className="relative z-10 px-4 py-16 md:px-8">
+    <main className="relative z-10 px-4 pt-[calc(var(--site-header-height)+3rem)] pb-16 md:px-8">
       <article className="mx-auto flex max-w-3xl flex-col gap-8">
         <PageTitle title={copy.legal.title} />
         <LegalBlock title={copy.legal.editor} lines={copy.legal.company} />
@@ -736,7 +812,7 @@ function LegalBlock({ title, lines }: { title: string; lines: string[] }) {
 
 function TermsPage({ copy }: { copy: SiteContent }) {
   return (
-    <main className="relative z-10 px-4 py-16 md:px-8">
+    <main className="relative z-10 px-4 pt-[calc(var(--site-header-height)+3rem)] pb-16 md:px-8">
       <article className="mx-auto flex max-w-3xl flex-col gap-8">
         <PageTitle title={copy.terms.title} />
         <section className="glass-card rounded-[26px] p-6">
