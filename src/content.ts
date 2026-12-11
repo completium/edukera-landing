@@ -36,6 +36,8 @@ export interface SiteContent {
     training: string
     usedBy: string
     launchApp: string
+    openMenu: string
+    closeMenu: string
   }
   hero: {
     eyebrow: string
@@ -184,6 +186,8 @@ export const content: Record<Language, SiteContent> = {
       training: "Entraîner",
       usedBy: "Utilisée à",
       launchApp: "Accéder à l'application",
+      openMenu: "Ouvrir le menu",
+      closeMenu: "Fermer le menu",
     },
     hero: {
       eyebrow: "Assistant de preuve pour l'enseignement",
@@ -402,6 +406,8 @@ export const content: Record<Language, SiteContent> = {
       training: "Practice",
       usedBy: "Used at",
       launchApp: "Launch application",
+      openMenu: "Open menu",
+      closeMenu: "Close menu",
     },
     hero: {
       eyebrow: "Proof assistant for education",
