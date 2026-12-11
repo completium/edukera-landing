@@ -52,14 +52,23 @@ export interface SiteContent {
     tutorialCta: string
     justifHypothesis: string
     justifReference: string
+    justifPending: string
+    proveThat: string
+    stepLabel: string
+    ruleHint: string
   }
   benefits: {
+    eyebrow: string
     title: string
+    titleHighlight: string
     items: Feature[]
   }
   teachers: {
+    eyebrow: string
     title: string
+    titleHighlight: string
     bullets: string[]
+    bulletTags: string[][]
     button: string
     price: string
     priceDetail: string
@@ -74,9 +83,18 @@ export interface SiteContent {
     author: string
   }
   train: {
+    eyebrow: string
     title: string
     description: string
+    stat: string
+    statLabel: string
     chapters: Chapter[]
+    chapterMotifs: string[]
+  }
+  finalCta: {
+    title: string
+    highlighted: string[]
+    description: string
   }
   usedBy: {
     title: string
@@ -171,7 +189,7 @@ export const content: Record<Language, SiteContent> = {
       eyebrow: "Assistant de preuve pour l'enseignement",
       title:
         "Un assistant de démonstration dédié à l'enseignement de la Logique et des Maths",
-      highlighted: ["assistant", "enseignement", "Logique", "Maths"],
+      highlighted: ["assistant de démonstration"],
       description:
         "Edukera transforme la preuve mathématique en expérience interactive : les étudiants construisent, justifient et comprennent chaque étape.",
       launchApp: "Accéder à l'application",
@@ -181,13 +199,19 @@ export const content: Record<Language, SiteContent> = {
       discoverDescription:
         "Découvrez l'assistant pour construire la preuve de A ⇒ (B ⇒ A) ci-dessous, à l'aide d'un tutoriel guidé pas à pas.",
       exerciseImage: "/img/exercise_fr.png",
-    tutorialBadge: "Tutoriel guidé pas à pas",
-    tutorialCta: "Démarrer le tutoriel guidé",
-    justifHypothesis: "hypothèse",
-    justifReference: "référence",
+      tutorialBadge: "Tutoriel guidé pas à pas",
+      tutorialCta: "Démarrer le tutoriel guidé",
+      justifHypothesis: "hypothèse",
+      justifReference: "référence",
+      justifPending: "à justifier",
+      proveThat: "Prouver que",
+      stepLabel: "étape {n} / {total}",
+      ruleHint: "Règle (⇒I) · fermer la sous-preuve (2)…(3)",
     },
     benefits: {
+      eyebrow: "Pourquoi Edukera",
       title: "Avantages pédagogiques",
+      titleHighlight: "pédagogiques",
       items: [
         {
           title: "Former",
@@ -210,12 +234,20 @@ export const content: Record<Language, SiteContent> = {
       ],
     },
     teachers: {
+      eyebrow: "Pour les enseignants",
       title: "Créez une classe et suivez l'activité des étudiants",
+      titleHighlight: "activité des étudiants",
       bullets: [
         "Choisissez les exercices",
         "Intégrez nativement la classe au LMS (Moodle, Canvas, ...)",
         "Créez des devoirs à la maison ou sur table",
         "Accédez aux rapports d'activité des étudiants",
+      ],
+      bulletTags: [
+        ["exercice", "exercice", "exercice"],
+        ["Moodle", "Canvas", "..."],
+        ["Devoir", "Examen"],
+        [],
       ],
       button: "Créer une classe",
       price: "10€",
@@ -232,9 +264,12 @@ export const content: Record<Language, SiteContent> = {
       author: "David Hilbert",
     },
     train: {
+      eyebrow: "S'entraîner",
       title: "Entraîner",
       description:
         "Actuellement 500+ exercices dans trois thématiques sont disponibles, et d'autres sont en préparation.",
+      stat: "500+",
+      statLabel: "exercices",
       chapters: [
         {
           title: "Calcul algébrique",
@@ -255,6 +290,14 @@ export const content: Record<Language, SiteContent> = {
           icon: "/img/sets.svg",
         },
       ],
+      chapterMotifs: ["+ − ×", "∀ ⇒ ∧", "∈ ⊂ ∪"],
+    },
+    finalCta: {
+      title:
+        "Un assistant de démonstration dédié à l'enseignement de la Logique et des Maths",
+      highlighted: ["assistant de démonstration"],
+      description:
+        "Les étudiants construisent, justifient et comprennent chaque étape.",
     },
     usedBy: {
       title: "Utilisée à",
@@ -363,7 +406,7 @@ export const content: Record<Language, SiteContent> = {
     hero: {
       eyebrow: "Proof assistant for education",
       title: "Teach Logic and Math with a proof assistant",
-      highlighted: ["Logic", "Math", "proof assistant"],
+      highlighted: ["proof assistant"],
       description:
         "Edukera turns mathematical proof into an interactive learning experience where students build, justify and understand every step.",
       launchApp: "Launch application",
@@ -373,13 +416,19 @@ export const content: Record<Language, SiteContent> = {
       discoverDescription:
         "Discover the assistant to build the proof of A ⇒ (B ⇒ A) below, with a step-by-step guided tutorial.",
       exerciseImage: "/img/exercise_en.png",
-    tutorialBadge: "Step-by-step guided tutorial",
-    tutorialCta: "Start the guided tutorial",
-    justifHypothesis: "hypothesis",
-    justifReference: "reference",
+      tutorialBadge: "Step-by-step guided tutorial",
+      tutorialCta: "Start the guided tutorial",
+      justifHypothesis: "hypothesis",
+      justifReference: "reference",
+      justifPending: "to be justified",
+      proveThat: "Prove that",
+      stepLabel: "step {n} / {total}",
+      ruleHint: "Rule (⇒I) · close the sub-proof (2)…(3)",
     },
     benefits: {
+      eyebrow: "Why Edukera",
       title: "Pedagogical benefits",
+      titleHighlight: "benefits",
       items: [
         {
           title: "Develop",
@@ -402,12 +451,20 @@ export const content: Record<Language, SiteContent> = {
       ],
     },
     teachers: {
+      eyebrow: "For teachers",
       title: "Create a class and monitor students activity",
+      titleHighlight: "students activity",
       bullets: [
         "Select exercises",
         "Add the class to your LMS (Moodle, Canvas, ...)",
         "Create homework assignments and exams",
         "Monitor your students activity with detailed reports",
+      ],
+      bulletTags: [
+        ["exercise", "exercise", "exercise"],
+        ["Moodle", "Canvas", "..."],
+        ["Homework", "Exam"],
+        [],
       ],
       button: "Create a class",
       price: "10€",
@@ -423,9 +480,12 @@ export const content: Record<Language, SiteContent> = {
       author: "David Hilbert",
     },
     train: {
+      eyebrow: "Train",
       title: "Practice",
       description:
         "Currently 500+ exercises in three themes are available, with more in preparation.",
+      stat: "500+",
+      statLabel: "exercises",
       chapters: [
         {
           title: "Calculus",
@@ -446,6 +506,12 @@ export const content: Record<Language, SiteContent> = {
           icon: "/img/sets.svg",
         },
       ],
+      chapterMotifs: ["+ − ×", "∀ ⇒ ∧", "∈ ⊂ ∪"],
+    },
+    finalCta: {
+      title: "Teach Logic and Math with a proof assistant",
+      highlighted: ["proof assistant"],
+      description: "Students build, justify and understand every step.",
     },
     usedBy: {
       title: "Used at",

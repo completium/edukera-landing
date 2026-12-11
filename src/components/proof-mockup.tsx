@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import { cn } from "@/lib/utils"
 
@@ -64,22 +64,17 @@ const PROOF_LINES: ProofLine[] = [
   },
 ]
 
+export const PROOF_STEP_COUNT = PROOF_LINES.length
+
 const SCOPES = [
   { from: 0, to: 3, depth: 1 },
   { from: 1, to: 2, depth: 2 },
 ]
 
-const ROW_HEIGHT = 36
-const NUM_WIDTH = 32
-const SCOPE_WIDTH = 12
-const SCOPE_STEP = 18
-const JUSTIF_REFS_WIDTH = 72
-const JUSTIF_LABEL_WIDTH = 80
-
-/** Couleurs du thème sombre de l'app Edukera (.dark-theme .proofdiv) */
-const PROOF_BG = "#2c2c2c"
-const PROOF_BORDER = "#4e4e4e"
-const EDUKERA_BLUE = "#00ace7"
+const ROW_HEIGHT = 56
+const NUM_WIDTH = 44
+const SCOPE_WIDTH = 10
+const SCOPE_STEP = 26
 
 function ScopeBracket({
   top,
@@ -92,22 +87,13 @@ function ScopeBracket({
 }) {
   return (
     <div
-      className="pointer-events-none absolute z-10"
+      className="pointer-events-none absolute z-10 drop-shadow-[0_0_5px_rgba(53,208,255,0.7)]"
       style={{ top, left, height, width: SCOPE_WIDTH }}
     >
       <div className="relative h-full">
-        <div
-          className="absolute left-0 top-0 h-2 w-2.5 border-l-2 border-t-2"
-          style={{ borderColor: EDUKERA_BLUE }}
-        />
-        <div
-          className="absolute bottom-2 left-0 top-2 border-l-2"
-          style={{ borderColor: EDUKERA_BLUE }}
-        />
-        <div
-          className="absolute bottom-0 left-0 h-2 w-2.5 border-b-2 border-l-2"
-          style={{ borderColor: EDUKERA_BLUE }}
-        />
+        <div className="absolute top-0 left-0 h-2.5 w-2.5 border-t-2 border-l-2 border-[#35d0ff]" />
+        <div className="absolute top-2.5 bottom-2.5 left-0 border-l-2 border-[#35d0ff]" />
+        <div className="absolute bottom-0 left-0 h-2.5 w-2.5 border-b-2 border-l-2 border-[#35d0ff]" />
       </div>
     </div>
   )
@@ -117,47 +103,95 @@ function FormulaTokens({
   tokens,
   hoveredProp,
   onHover,
+  muted,
 }: {
   tokens: Token[]
   hoveredProp: PropName | null
   onHover: (name: PropName | null) => void
+  muted?: boolean
 }) {
   return (
     <>
       {tokens.map((token, idx) =>
         token.kind === "prop" ? (
-          <span
+          <button
             key={`${token.name}-${idx}`}
+            type="button"
             onMouseEnter={() => onHover(token.name)}
             onMouseLeave={() => onHover(null)}
+            onFocus={() => onHover(token.name)}
+            onBlur={() => onHover(null)}
             className={cn(
-              "cursor-default rounded-sm px-0.5 transition-colors",
-              hoveredProp === token.name
-                ? "bg-primary/20 text-primary"
-                : "text-foreground"
+              "cursor-default rounded-sm px-0.5 transition-colors focus-neon",
+              muted
+                ? "text-[#8d9bb5]"
+                : hoveredProp === token.name
+                  ? "bg-primary/25 text-[#35d0ff]"
+                  : "text-[#f2f6ff]"
             )}
           >
             {token.name}
-          </span>
+          </button>
         ) : (
-          <span key={`t-${idx}`}>{token.text}</span>
+          <span key={`t-${idx}`} className={muted ? "text-[#8d9bb5]" : undefined}>
+            {token.text}
+          </span>
         )
       )}
     </>
   )
 }
 
+function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(false)
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const update = () => setReduced(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [])
+
+  return reduced
+}
+
 export function ProofMockup({
   className,
   labels,
+  stepLabel,
+  onStepChange,
 }: {
   className?: string
   labels: {
     hypothesis: string
     reference: string
+    pending: string
+    proveThat: string
   }
+  stepLabel: (step: number, total: number) => string
+  onStepChange?: (step: number, total: number) => void
 }) {
   const [hoveredProp, setHoveredProp] = useState<PropName | null>(null)
+  const [step, setStep] = useState(4)
+  const [paused, setPaused] = useState(false)
+  const reducedMotion = usePrefersReducedMotion()
+
+  useEffect(() => {
+    onStepChange?.(step, PROOF_STEP_COUNT)
+  }, [onStepChange, step])
+
+  useEffect(() => {
+    if (reducedMotion || paused) {
+      return
+    }
+
+    const timer = window.setInterval(() => {
+      setStep((current) => (current >= PROOF_STEP_COUNT ? 1 : current + 1))
+    }, 3200)
+
+    return () => window.clearInterval(timer)
+  }, [paused, reducedMotion])
 
   const lines = useMemo(
     () =>
@@ -173,88 +207,131 @@ export function ProofMockup({
     [labels.hypothesis, labels.reference]
   )
 
-  const scopeLeft = (depth: number) =>
-    NUM_WIDTH + (depth - 1) * SCOPE_STEP + 2
+  const scopeLeft = (depth: number) => NUM_WIDTH + (depth - 1) * SCOPE_STEP + 6
 
   const formulaPadding = (depth: number) =>
-    depth === 0 ? 4 : depth * SCOPE_STEP + 4
+    depth === 0 ? 8 : depth * SCOPE_STEP + 8
+
+  const visibleScopes = SCOPES.filter((scope) => scope.from < step)
 
   return (
     <div
-      className={cn("w-full overflow-hidden rounded-lg border", className)}
-      aria-hidden
-      style={{
-        fontFamily: "Georgia, 'Times New Roman', Times, serif",
-        backgroundColor: PROOF_BG,
-        borderColor: PROOF_BORDER,
+      className={cn("relative w-full", className)}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setPaused(false)
+        }
       }}
     >
-      <div className="flex">
-        {/* Preuves : numéros à gauche, crochets, formules */}
-        <div className="relative min-w-0 flex-1 py-2.5 pl-2.5 pr-3">
-          {SCOPES.map((scope) => (
-            <ScopeBracket
-              key={`${scope.depth}-${scope.from}`}
-              top={scope.from * ROW_HEIGHT + 10}
-              height={(scope.to - scope.from + 1) * ROW_HEIGHT - 4}
-              left={scopeLeft(scope.depth)}
-            />
-          ))}
+      <div
+        className="relative rounded-[26px] p-px shadow-[0_60px_100px_-30px_rgba(0,0,0,0.8)]"
+        style={{
+          background:
+            "linear-gradient(140deg, rgba(53,208,255,0.8), rgba(124,92,255,0.35) 40%, rgba(255,92,168,0.6))",
+        }}
+      >
+        <div className="rounded-[25px] bg-linear-to-b from-[rgba(18,24,44,0.96)] to-[rgba(10,14,28,0.98)] px-4 py-5 sm:px-6 sm:py-6">
+          <div className="mb-5 flex items-center gap-2">
+            <span className="size-2.5 rounded-full bg-[#ff5f57]" aria-hidden />
+            <span className="size-2.5 rounded-full bg-[#febc2e]" aria-hidden />
+            <span className="size-2.5 rounded-full bg-[#28c840]" aria-hidden />
+            <span className="ml-auto rounded-full border border-[rgba(0,172,231,0.3)] bg-[rgba(0,172,231,0.12)] px-2.5 py-1 font-mono text-[12px] text-[#35d0ff]">
+              {stepLabel(step, PROOF_STEP_COUNT)}
+            </span>
+          </div>
 
-          {lines.map((line) => (
-            <div
-              key={line.num}
-              className="group grid items-center transition-colors hover:bg-primary/10"
-              style={{
-                gridTemplateColumns: `${NUM_WIDTH}px 1fr`,
-                minHeight: ROW_HEIGHT,
-              }}
-            >
-              <span className="text-sm tabular-nums text-muted-foreground">
-                ({line.num})
-              </span>
-              <span
-                className="italic text-[17px] leading-none text-foreground"
-                style={{ paddingLeft: formulaPadding(line.depth) }}
-              >
-                <FormulaTokens
-                  tokens={line.formula}
-                  hoveredProp={hoveredProp}
-                  onHover={setHoveredProp}
+          <div className="mb-3 border-b border-dashed border-white/12 pb-4 font-proof text-[19px] text-[#c6d1e6] italic sm:text-2xl">
+            {labels.proveThat}{" "}
+            <span className="not-italic text-white">A ⇒ (B ⇒ A)</span>
+          </div>
+
+          <div
+            className="relative"
+            style={{ fontFamily: "var(--font-proof)" }}
+            role="group"
+            aria-label={`A ⇒ (B ⇒ A) — ${stepLabel(step, PROOF_STEP_COUNT)}`}
+          >
+            {visibleScopes.map((scope) => {
+              const end = Math.min(scope.to, step - 1)
+              if (end < scope.from) {
+                return null
+              }
+
+              return (
+                <ScopeBracket
+                  key={`${scope.depth}-${scope.from}`}
+                  top={scope.from * ROW_HEIGHT + 10}
+                  height={(end - scope.from + 1) * ROW_HEIGHT - 8}
+                  left={scopeLeft(scope.depth)}
                 />
-              </span>
-            </div>
-          ))}
-        </div>
+              )
+            })}
 
-        <div className="w-px shrink-0" style={{ backgroundColor: EDUKERA_BLUE }} />
+            {lines.map((line) => {
+              const isActive = line.num === step
+              const isTodo = line.num > step
+              const isDone = line.num < step
 
-        {/* Justifications : refs | nature (hypothèse, référence, règle) */}
-        <div
-          className="flex shrink-0 flex-col py-2.5 pl-2.5 pr-2.5"
-          style={{ width: JUSTIF_REFS_WIDTH + JUSTIF_LABEL_WIDTH + 16 }}
-        >
-          {lines.map((line) => (
-            <div
-              key={line.num}
-              className="group grid items-center transition-colors hover:bg-primary/10"
-              style={{
-                gridTemplateColumns: `${JUSTIF_REFS_WIDTH}px ${JUSTIF_LABEL_WIDTH}px`,
-                minHeight: ROW_HEIGHT,
-              }}
-            >
-              <span className="px-1 text-center text-sm not-italic tabular-nums text-muted-foreground/75">
-                {line.refs ?? ""}
-              </span>
-              <span className="text-left text-sm italic leading-tight text-muted-foreground">
-                {line.rule ? (
-                  <span className="not-italic text-foreground">{line.rule}</span>
-                ) : (
-                  line.justification
-                )}
-              </span>
-            </div>
-          ))}
+              return (
+                <div
+                  key={line.num}
+                  className={cn(
+                    "grid items-center transition-colors",
+                    isActive &&
+                      "animate-neon-glow mx-[-8px] rounded-xl border border-[rgba(0,172,231,0.5)] bg-linear-to-r from-[rgba(0,172,231,0.2)] to-[rgba(124,92,255,0.12)] px-2 sm:mx-[-12px] sm:px-3"
+                  )}
+                  style={{
+                    gridTemplateColumns: `${NUM_WIDTH}px minmax(0, 1fr) auto`,
+                    minHeight: ROW_HEIGHT,
+                  }}
+                >
+                  <span
+                    className={cn(
+                      "text-sm tabular-nums sm:text-base",
+                      isTodo ? "text-[#5f6d88]" : "text-[#5f6d88]"
+                    )}
+                  >
+                    ({line.num})
+                  </span>
+                  <span
+                    className={cn(
+                      "text-[20px] leading-none italic sm:text-2xl",
+                      isTodo ? "text-[#8d9bb5]" : "text-[#f2f6ff]"
+                    )}
+                    style={{ paddingLeft: formulaPadding(line.depth) }}
+                  >
+                    {(isDone || isActive || isTodo) && (
+                      <FormulaTokens
+                        tokens={line.formula}
+                        hoveredProp={hoveredProp}
+                        onHover={setHoveredProp}
+                        muted={isTodo}
+                      />
+                    )}
+                  </span>
+                  <span
+                    className={cn(
+                      "pl-2 text-right font-mono text-[10.5px] sm:text-[12.5px]",
+                      isActive
+                        ? "text-[#5cffc4]"
+                        : isTodo
+                          ? "text-[#ff5ca8]"
+                          : "text-[#7f8da9]"
+                    )}
+                  >
+                    {isTodo
+                      ? labels.pending
+                      : line.rule
+                        ? `${line.refs ?? ""} ${line.rule}`.trim()
+                        : `${line.refs ? `${line.refs} ` : ""}${line.justification ?? ""}`.trim()}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
         </div>
       </div>
     </div>
