@@ -350,11 +350,11 @@ function LandingPage({ copy }: { copy: SiteContent }) {
   return (
     <main className="relative z-10">
       <HeroSection copy={copy} />
-      <UsedBySection copy={copy} />
       <BenefitsSection copy={copy} />
       <TeachersSection copy={copy} />
       <QuoteSection copy={copy} />
       <TrainingSection copy={copy} />
+      <UsedBySection copy={copy} />
       <CoqSection copy={copy} />
       <FinalCtaSection copy={copy} />
     </main>
@@ -454,7 +454,7 @@ function HeroSection({ copy }: { copy: SiteContent }) {
 
 function UsedBySection({ copy }: { copy: SiteContent }) {
   return (
-    <section id="used_by" className="relative px-4 pt-5 md:px-8">
+    <section id="used_by" className="relative px-4 pt-20 md:px-8 md:pt-[120px]">
       <div className="mx-auto max-w-[1200px] text-center">
         <h2 className="mb-6 font-mono text-[12.5px] font-medium tracking-[0.2em] text-[#8d9bb5] uppercase">
           {copy.usedBy.title}
@@ -706,7 +706,7 @@ function TrainingSection({ copy }: { copy: SiteContent }) {
 
 function CoqSection({ copy }: { copy: SiteContent }) {
   return (
-    <section className="relative px-4 pt-20 md:px-8 md:pt-[120px]">
+    <section className="relative px-4 pt-10 md:px-8 md:pt-14">
       <div className="mx-auto flex max-w-[1200px] flex-col items-center justify-center gap-3.5 rounded-3xl border border-white/12 bg-white/[0.055] px-6 py-6 text-center text-[15px] text-[#8d9bb5] sm:flex-row sm:flex-wrap sm:gap-7 sm:text-left">
         <span>
           {copy.coq.prefix}{" "}
