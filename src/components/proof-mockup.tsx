@@ -155,6 +155,8 @@ const ROW_HEIGHT = 52
 const NUM_WIDTH = 44
 const SCOPE_STEP = 22
 const EASING = "cubic-bezier(0.16, 1, 0.3, 1)"
+/** Even travel for open-space FLIP so the continuing conclusion does not look like a jump. */
+const OPEN_EASING = "cubic-bezier(0.4, 0.0, 0.2, 1)"
 const OPEN_MS = 520
 const ENTER_MS = 440
 const STAGGER_MS = 130
@@ -328,6 +330,8 @@ export function ProofMockup({
   const prevIds = useRef<Set<LineId>>(new Set())
   const prevScopeHeights = useRef(new Map<string, number>())
   const prevScopeKeys = useRef<Set<string>>(new Set())
+  /** Viewport top of the stage wrapper — used so FLIP deltas include flex re-centering. */
+  const prevStageTop = useRef(0)
   const firstPaint = useRef(true)
   const runningAnims = useRef<Animation[]>([])
   const animatingRef = useRef(false)
@@ -343,6 +347,31 @@ export function ProofMockup({
       "data-proof-animating",
       value ? "true" : "false"
     )
+  }, [])
+
+  const captureSnapshot = useCallback(() => {
+    const nextRects = new Map<LineId, DOMRect>()
+    lineRefs.current.forEach((node, id) => {
+      nextRects.set(id, node.getBoundingClientRect())
+    })
+    prevRects.current = nextRects
+    prevIds.current = new Set(nextRects.keys())
+    prevStageTop.current =
+      stageRef.current?.getBoundingClientRect().top ?? 0
+
+    const nextScopes = new Map<string, number>()
+    const nextKeys = new Set<string>()
+    scopeRefs.current.forEach((node, key) => {
+      nextScopes.set(key, node.getBoundingClientRect().height)
+      nextKeys.add(key)
+    })
+    prevScopeHeights.current = nextScopes
+    prevScopeKeys.current = nextKeys
+  }, [])
+
+  const cancelRunning = useCallback(() => {
+    runningAnims.current.forEach((animation) => animation.cancel())
+    runningAnims.current = []
   }, [])
 
   useEffect(() => {
@@ -362,34 +391,15 @@ export function ProofMockup({
 
     const hold = complete ? COMPLETE_HOLD_MS : HOLD_MS
     const timer = window.setTimeout(() => {
+      // Refresh First rects immediately before leaving this state so FLIP
+      // starts from what the user currently sees (fonts/layout/scroll settled),
+      // not a stale snapshot from first paint.
+      captureSnapshot()
       setStep((current) => (current >= PROOF_STEP_COUNT ? 1 : current + 1))
     }, hold)
 
     return () => window.clearTimeout(timer)
-  }, [complete, forcedState, holdGate, paused, step])
-
-  const captureSnapshot = useCallback(() => {
-    const nextRects = new Map<LineId, DOMRect>()
-    lineRefs.current.forEach((node, id) => {
-      nextRects.set(id, node.getBoundingClientRect())
-    })
-    prevRects.current = nextRects
-    prevIds.current = new Set(nextRects.keys())
-
-    const nextScopes = new Map<string, number>()
-    const nextKeys = new Set<string>()
-    scopeRefs.current.forEach((node, key) => {
-      nextScopes.set(key, node.getBoundingClientRect().height)
-      nextKeys.add(key)
-    })
-    prevScopeHeights.current = nextScopes
-    prevScopeKeys.current = nextKeys
-  }, [])
-
-  const cancelRunning = useCallback(() => {
-    runningAnims.current.forEach((animation) => animation.cancel())
-    runningAnims.current = []
-  }, [])
+  }, [captureSnapshot, complete, forcedState, holdGate, paused, step])
 
   // Keep scope heights on the DOM (not React style) so WAAPI height tweens
   // are not reset by a later render.
@@ -498,21 +508,38 @@ export function ProofMockup({
 
     void stageRef.current?.offsetHeight
 
-    const finalRects = new Map<LineId, DOMRect>()
+    // Last positions after the new layout (including flex re-centering of the stage).
+    // Invert in-place and KEEP the inline transform until WAAPI takes over — clearing
+    // it first flashes the conclusion at its final (too-low) position for a frame.
+    const stageTop = stageRef.current?.getBoundingClientRect().top ?? 0
+    const stageDy = prevStageTop.current - stageTop
+
+    const flipDelta = new Map<LineId, { dx: number; dy: number }>()
     continuing.forEach((id) => {
       const node = lineRefs.current.get(id)
       if (!node) {
         return
       }
       const next = node.getBoundingClientRect()
-      finalRects.set(id, next)
       const prev = prevRects.current.get(id)
       if (!prev) {
         return
       }
-      const dy = prev.top - next.top
+      // Compose FLIP from (a) shift of the line inside the stage and (b) stage
+      // re-center, so a scroll between snapshots cannot inflate the delta.
+      const prevOffsetInStage = prev.top - prevStageTop.current
+      const nextOffsetInStage = next.top - stageTop
+      const dy = stageDy + (prevOffsetInStage - nextOffsetInStage)
       const dx = prev.left - next.left
-      node.style.transform = `translate(${dx}px, ${dy}px)`
+      flipDelta.set(id, { dx, dy })
+      if (Math.abs(dy) >= 0.5 || Math.abs(dx) >= 0.5) {
+        node.style.transform = `translate(${dx}px, ${dy}px)`
+      }
+      // Continuing content must stay fully visible (never enter-fade).
+      const content = contentRefs.current.get(id)
+      if (content) {
+        content.style.opacity = "1"
+      }
     })
 
     void stageRef.current?.offsetHeight
@@ -525,29 +552,22 @@ export function ProofMockup({
     // --- Phase 1: open space — continuing lines slide apart (FLIP play) ---
     continuing.forEach((id) => {
       const node = lineRefs.current.get(id)
-      const prev = prevRects.current.get(id)
-      const next = finalRects.get(id)
-      if (!node || !prev || !next) {
-        if (node) {
-          node.style.transform = ""
-        }
+      const delta = flipDelta.get(id)
+      if (!node || !delta) {
         return
       }
-      const dy = prev.top - next.top
-      const dx = prev.left - next.left
+      const { dx, dy } = delta
       if (Math.abs(dy) < 0.5 && Math.abs(dx) < 0.5) {
         node.style.transform = ""
         return
       }
-      // Clear the invert style so WAAPI owns transform from the first frame.
-      node.style.transform = ""
       play(
         node.animate(
           [
             { transform: `translate(${dx}px, ${dy}px)` },
             { transform: "translate(0px, 0px)" },
           ],
-          { duration: OPEN_MS, easing: EASING, fill: "both" }
+          { duration: OPEN_MS, easing: OPEN_EASING, fill: "forwards" }
         )
       )
     })
@@ -564,7 +584,7 @@ export function ProofMockup({
             { height: `${prevHeight}px` },
             { height: `${scope.height}px` },
           ],
-          { duration: OPEN_MS, easing: EASING, fill: "both" }
+          { duration: OPEN_MS, easing: OPEN_EASING, fill: "forwards" }
         )
       )
     })
@@ -664,6 +684,10 @@ export function ProofMockup({
         const node = lineRefs.current.get(id)
         if (node) {
           node.style.transform = ""
+        }
+        const content = contentRefs.current.get(id)
+        if (content) {
+          content.style.opacity = ""
         }
       })
       scopes.forEach((scope) => {
