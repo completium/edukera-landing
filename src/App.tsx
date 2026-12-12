@@ -362,13 +362,21 @@ function LandingPage({ copy }: { copy: SiteContent }) {
 }
 
 function HeroSection({ copy }: { copy: SiteContent }) {
-  const [stepMeta, setStepMeta] = useState({ step: 4, total: 5 })
+  const [stepMeta, setStepMeta] = useState({ step: 1, total: 4 })
   const onStepChange = useCallback((step: number, total: number) => {
     setStepMeta({ step, total })
   }, [])
 
+  const forcedProofState = useMemo(() => {
+    const raw = new URLSearchParams(window.location.search).get("proofStep")
+    const value = raw ? Number(raw) : NaN
+    return value >= 1 && value <= 4 ? value : undefined
+  }, [])
+
   const hint =
-    stepMeta.step === 4 ? copy.hero.ruleHint : copy.hero.tutorialBadge
+    stepMeta.step === 2 || stepMeta.step === 3
+      ? copy.hero.ruleHint
+      : copy.hero.tutorialBadge
 
   return (
     <section
@@ -411,11 +419,13 @@ function HeroSection({ copy }: { copy: SiteContent }) {
                     reference: copy.hero.justifReference,
                     pending: copy.hero.justifPending,
                     proveThat: copy.hero.proveThat,
+                    reiteration: copy.hero.justifReiteration,
                   }}
                   stepLabel={(step, total) =>
                     formatStepLabel(copy.hero.stepLabel, step, total)
                   }
                   onStepChange={onStepChange}
+                  forcedState={forcedProofState}
                 />
               </div>
               <div className="absolute bottom-[-22px] left-6 z-20 hidden max-w-[min(100%,320px)] rounded-[14px] border border-white/12 bg-[rgba(18,24,44,0.8)] px-4 py-2.5 font-display text-sm text-white shadow-[0_20px_40px_-10px_rgba(0,0,0,0.6)] backdrop-blur-[14px] sm:block">
