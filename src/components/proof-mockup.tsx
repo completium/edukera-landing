@@ -797,7 +797,9 @@ export function ProofMockup({
           </div>
 
           <div
-            className="relative flex items-center overflow-hidden"
+            // No overflow clip: box-shadow / rounded focus must paint fully.
+            // Horizontal inset keeps the highlight inside the card chrome.
+            className="relative flex items-center overflow-visible px-6 sm:px-7"
             style={{ minHeight: stageMinHeight }}
           >
             <div
@@ -845,7 +847,9 @@ export function ProofMockup({
                       className={cn(
                         "grid h-full items-center",
                         focused &&
-                          "animate-neon-glow mx-[-8px] rounded-xl border border-[rgba(0,172,231,0.5)] bg-linear-to-r from-[rgba(0,172,231,0.2)] to-[rgba(124,92,255,0.12)] px-2 sm:mx-[-12px] sm:px-3"
+                          // Stage padding (px-6/7) + proof-focus-glow sized to fit
+                          // inside overflow-hidden (no negative margins).
+                          "proof-focus-glow rounded-xl border border-[rgba(0,172,231,0.5)] bg-linear-to-r from-[rgba(0,172,231,0.2)] to-[rgba(124,92,255,0.12)] px-2 sm:px-3"
                       )}
                       style={{
                         gridTemplateColumns: `${NUM_WIDTH}px minmax(0, 1fr) auto`,
