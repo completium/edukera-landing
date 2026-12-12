@@ -55,6 +55,7 @@ export interface SiteContent {
     justifHypothesis: string
     justifReference: string
     justifPending: string
+    justifReiteration: string
     proveThat: string
     stepLabel: string
     ruleHint: string
@@ -208,9 +209,10 @@ export const content: Record<Language, SiteContent> = {
       justifHypothesis: "hypothèse",
       justifReference: "référence",
       justifPending: "à justifier",
+      justifReiteration: "R (1)",
       proveThat: "Prouver que",
       stepLabel: "étape {n} / {total}",
-      ruleHint: "Règle (⇒I) · fermer la sous-preuve (2)…(3)",
+      ruleHint: "Règle (⇒I) · fermer la sous-preuve",
     },
     benefits: {
       eyebrow: "Pourquoi Edukera",
@@ -427,9 +429,10 @@ export const content: Record<Language, SiteContent> = {
       justifHypothesis: "hypothesis",
       justifReference: "reference",
       justifPending: "to be justified",
+      justifReiteration: "R (1)",
       proveThat: "Prove that",
       stepLabel: "step {n} / {total}",
-      ruleHint: "Rule (⇒I) · close the sub-proof (2)…(3)",
+      ruleHint: "Rule (⇒I) · close the sub-proof",
     },
     benefits: {
       eyebrow: "Why Edukera",
