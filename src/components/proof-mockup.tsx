@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react"
@@ -52,7 +53,6 @@ const FORMULA = {
 
 function buildStates(reitLabel: string): ProofLine[][] {
   return [
-    // State 1 — single goal
     [
       {
         id: "goal",
@@ -62,7 +62,6 @@ function buildStates(reitLabel: string): ProofLine[][] {
         focused: true,
       },
     ],
-    // State 2 — ⇒I opens scope above goal
     [
       {
         id: "hyp-A",
@@ -84,7 +83,6 @@ function buildStates(reitLabel: string): ProofLine[][] {
         justification: { kind: "rule", text: "(1)…(2) (⇒I)" },
       },
     ],
-    // State 3 — nested ⇒I
     [
       {
         id: "hyp-A",
@@ -118,7 +116,6 @@ function buildStates(reitLabel: string): ProofLine[][] {
         justification: { kind: "rule", text: "(1)…(4) (⇒I)" },
       },
     ],
-    // State 4 — reiteration, complete
     [
       {
         id: "hyp-A",
@@ -157,12 +154,25 @@ function buildStates(reitLabel: string): ProofLine[][] {
 const ROW_HEIGHT = 52
 const NUM_WIDTH = 44
 const SCOPE_STEP = 22
-const EASING = "cubic-bezier(0.22, 1, 0.36, 1)"
-const TRANSITION_MS = 520
-const HOLD_MS = 2000
-const COMPLETE_HOLD_MS = 2800
+const EASING = "cubic-bezier(0.16, 1, 0.3, 1)"
+const OPEN_MS = 520
+const ENTER_MS = 440
+const STAGGER_MS = 130
+const LINE_STAGGER_MS = 90
+const HOLD_MS = 1800
+const COMPLETE_HOLD_MS = 2600
 
-type ScopeRange = { depth: number; from: number; to: number }
+export const PROOF_ANIM_TOTAL_MS =
+  OPEN_MS + STAGGER_MS + ENTER_MS + LINE_STAGGER_MS * 2
+
+type ScopeRange = {
+  key: string
+  depth: number
+  from: number
+  to: number
+  height: number
+  top: number
+}
 
 function computeScopes(lines: ProofLine[]): ScopeRange[] {
   const scopes: ScopeRange[] = []
@@ -176,49 +186,34 @@ function computeScopes(lines: ProofLine[]): ScopeRange[] {
           start = index
         }
       } else if (start !== null) {
-        scopes.push({ depth, from: start, to: index - 1 })
+        const from = start
+        const to = index - 1
+        scopes.push({
+          key: `scope-${depth}`,
+          depth,
+          from,
+          to,
+          top: from * ROW_HEIGHT + 8,
+          height: (to - from + 1) * ROW_HEIGHT - 6,
+        })
         start = null
       }
     })
     if (start !== null) {
-      scopes.push({ depth, from: start, to: lines.length - 1 })
+      const from = start
+      const to = lines.length - 1
+      scopes.push({
+        key: `scope-${depth}`,
+        depth,
+        from,
+        to,
+        top: from * ROW_HEIGHT + 8,
+        height: (to - from + 1) * ROW_HEIGHT - 6,
+      })
     }
   }
 
   return scopes
-}
-
-function ScopeBracket({
-  top,
-  height,
-  left,
-  animate,
-}: {
-  top: number
-  height: number
-  left: number
-  animate: boolean
-}) {
-  return (
-    <div
-      className="pointer-events-none absolute z-10 drop-shadow-[0_0_5px_rgba(53,208,255,0.7)]"
-      style={{
-        top,
-        left,
-        height,
-        width: 10,
-        transition: animate
-          ? `top ${TRANSITION_MS}ms ${EASING}, height ${TRANSITION_MS}ms ${EASING}`
-          : undefined,
-      }}
-    >
-      <div className="relative h-full">
-        <div className="absolute top-0 left-0 h-2.5 w-2.5 border-t-2 border-l-2 border-[#35d0ff]" />
-        <div className="absolute top-2.5 bottom-2.5 left-0 border-l-2 border-[#35d0ff]" />
-        <div className="absolute bottom-0 left-0 h-2.5 w-2.5 border-b-2 border-l-2 border-[#35d0ff]" />
-      </div>
-    </div>
-  )
 }
 
 function FormulaTokens({
@@ -307,7 +302,10 @@ export function ProofMockup({
   /** 1-based state index; freezes animation when set (for screenshots). */
   forcedState?: number
 }) {
-  const states = buildStates(labels.reiteration)
+  const states = useMemo(
+    () => buildStates(labels.reiteration),
+    [labels.reiteration]
+  )
   const [step, setStep] = useState(() => {
     if (forcedState && forcedState >= 1 && forcedState <= PROOF_STEP_COUNT) {
       return forcedState
@@ -316,18 +314,36 @@ export function ProofMockup({
   })
   const [paused, setPaused] = useState(false)
   const [hoveredProp, setHoveredProp] = useState<PropName | null>(null)
+  // Hold-timer latch only — avoid setState(true) mid-layout so React does not
+  // re-render and clobber FLIP / WAAPI inline styles before first paint.
+  const [holdGate, setHoldGate] = useState(0)
   const reducedMotion = usePrefersReducedMotion()
 
+  const rootRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const lineRefs = useRef(new Map<LineId, HTMLDivElement>())
+  const contentRefs = useRef(new Map<LineId, HTMLDivElement>())
+  const scopeRefs = useRef(new Map<string, HTMLDivElement>())
   const prevRects = useRef(new Map<LineId, DOMRect>())
   const prevIds = useRef<Set<LineId>>(new Set())
+  const prevScopeHeights = useRef(new Map<string, number>())
+  const prevScopeKeys = useRef<Set<string>>(new Set())
   const firstPaint = useRef(true)
+  const runningAnims = useRef<Animation[]>([])
+  const animatingRef = useRef(false)
 
   const lines = states[step - 1] ?? states[0]
-  const scopes = computeScopes(lines)
+  const scopes = useMemo(() => computeScopes(lines), [lines])
   const complete = step === PROOF_STEP_COUNT
   const animate = !reducedMotion
+
+  const setAnimatingFlag = useCallback((value: boolean) => {
+    animatingRef.current = value
+    rootRef.current?.setAttribute(
+      "data-proof-animating",
+      value ? "true" : "false"
+    )
+  }, [])
 
   useEffect(() => {
     if (forcedState && forcedState >= 1 && forcedState <= PROOF_STEP_COUNT) {
@@ -340,7 +356,7 @@ export function ProofMockup({
   }, [onStepChange, step])
 
   useEffect(() => {
-    if (forcedState || paused) {
+    if (forcedState || paused || animatingRef.current) {
       return
     }
 
@@ -350,86 +366,355 @@ export function ProofMockup({
     }, hold)
 
     return () => window.clearTimeout(timer)
-  }, [complete, forcedState, paused, step])
+  }, [complete, forcedState, holdGate, paused, step])
 
-  const captureRects = useCallback(() => {
-    const next = new Map<LineId, DOMRect>()
+  const captureSnapshot = useCallback(() => {
+    const nextRects = new Map<LineId, DOMRect>()
     lineRefs.current.forEach((node, id) => {
-      next.set(id, node.getBoundingClientRect())
+      nextRects.set(id, node.getBoundingClientRect())
     })
-    prevRects.current = next
-    prevIds.current = new Set(next.keys())
+    prevRects.current = nextRects
+    prevIds.current = new Set(nextRects.keys())
+
+    const nextScopes = new Map<string, number>()
+    const nextKeys = new Set<string>()
+    scopeRefs.current.forEach((node, key) => {
+      nextScopes.set(key, node.getBoundingClientRect().height)
+      nextKeys.add(key)
+    })
+    prevScopeHeights.current = nextScopes
+    prevScopeKeys.current = nextKeys
   }, [])
 
+  const cancelRunning = useCallback(() => {
+    runningAnims.current.forEach((animation) => animation.cancel())
+    runningAnims.current = []
+  }, [])
+
+  // Keep scope heights on the DOM (not React style) so WAAPI height tweens
+  // are not reset by a later render.
   useLayoutEffect(() => {
-    if (firstPaint.current) {
+    if (animatingRef.current) {
+      return
+    }
+    scopes.forEach((scope) => {
+      const bar = scopeRefs.current.get(scope.key)
+      if (bar) {
+        bar.style.height = `${scope.height}px`
+      }
+    })
+  }, [scopes])
+
+  useLayoutEffect(() => {
+    // Skip the initial paint (and React StrictMode remount) until we have a prior snapshot.
+    if (firstPaint.current || prevIds.current.size === 0) {
       firstPaint.current = false
-      captureRects()
+      captureSnapshot()
       return
     }
 
     if (!animate) {
-      captureRects()
+      captureSnapshot()
       return
     }
 
-    const incoming = new Set<LineId>()
-    lines.forEach((line) => {
-      if (!prevIds.current.has(line.id)) {
-        incoming.add(line.id)
-      }
+    cancelRunning()
+
+    const incoming = lines
+      .map((line) => line.id)
+      .filter((id) => !prevIds.current.has(id))
+    const continuing = lines
+      .map((line) => line.id)
+      .filter((id) => prevIds.current.has(id))
+    const newScopes = scopes
+      .map((scope) => scope.key)
+      .filter((key) => !prevScopeKeys.current.has(key))
+    const grownScopes = scopes.filter((scope) => {
+      const prev = prevScopeHeights.current.get(scope.key)
+      return prev !== undefined && Math.abs(prev - scope.height) > 1
     })
 
-    lineRefs.current.forEach((node, id) => {
-      const prev = prevRects.current.get(id)
-      if (!prev) {
-        return
-      }
-      const next = node.getBoundingClientRect()
-      const dx = prev.left - next.left
-      const dy = prev.top - next.top
-      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) {
-        return
-      }
-      node.animate(
-        [
-          { transform: `translate(${dx}px, ${dy}px)` },
-          { transform: "translate(0, 0)" },
-        ],
-        { duration: TRANSITION_MS, easing: EASING, fill: "both" }
-      )
-    })
+    const hasOpenAnimation =
+      incoming.length > 0 || newScopes.length > 0 || grownScopes.length > 0
+
+    // No scope/space change (e.g. StrictMode re-run on the same step, or final
+    // justification-only update): refresh snapshot without blocking the timeline.
+    if (!hasOpenAnimation) {
+      continuing.forEach((id) => {
+        const content = contentRefs.current.get(id)
+        const justif = content?.querySelector<HTMLElement>("[data-justif]")
+        const num = content?.querySelector<HTMLElement>("[data-linenum]")
+        ;[justif, num].forEach((el) => {
+          if (!el) {
+            return
+          }
+          el.animate(
+            [
+              { opacity: 0.35, filter: "blur(1px)" },
+              { opacity: 1, filter: "blur(0px)" },
+            ],
+            { duration: ENTER_MS, easing: EASING, fill: "both" }
+          )
+        })
+      })
+      captureSnapshot()
+      return
+    }
+
+    // --- Phase prep (Last layout already painted) ---
+    // Hide incoming content & new bars in-place so reserved space stays,
+    // then FLIP continuing lines back to their previous positions.
+    setAnimatingFlag(true)
 
     incoming.forEach((id) => {
+      const content = contentRefs.current.get(id)
+      if (!content) {
+        return
+      }
+      content.style.opacity = "0"
+      content.style.transform = "scale(0.96) translateY(8px)"
+      content.style.transformOrigin = "center center"
+    })
+
+    newScopes.forEach((key) => {
+      const bar = scopeRefs.current.get(key)
+      if (!bar) {
+        return
+      }
+      bar.style.transformOrigin = "top center"
+      bar.style.transform = "scaleY(0)"
+      bar.style.opacity = "0"
+    })
+
+    // Grown outer scopes: start from previous height (explicit), keep top.
+    grownScopes.forEach((scope) => {
+      const bar = scopeRefs.current.get(scope.key)
+      const prevHeight = prevScopeHeights.current.get(scope.key)
+      if (!bar || prevHeight === undefined || newScopes.includes(scope.key)) {
+        return
+      }
+      bar.style.height = `${prevHeight}px`
+    })
+
+    void stageRef.current?.offsetHeight
+
+    const finalRects = new Map<LineId, DOMRect>()
+    continuing.forEach((id) => {
       const node = lineRefs.current.get(id)
       if (!node) {
         return
       }
-      node.animate(
-        [
-          {
-            opacity: 0,
-            transform: "translateY(-12px) scaleY(0.85)",
-            transformOrigin: "top center",
-          },
-          { opacity: 1, transform: "translateY(0) scaleY(1)" },
-        ],
-        { duration: TRANSITION_MS, easing: EASING, fill: "both" }
+      const next = node.getBoundingClientRect()
+      finalRects.set(id, next)
+      const prev = prevRects.current.get(id)
+      if (!prev) {
+        return
+      }
+      const dy = prev.top - next.top
+      const dx = prev.left - next.left
+      node.style.transform = `translate(${dx}px, ${dy}px)`
+    })
+
+    void stageRef.current?.offsetHeight
+
+    const play = (animation: Animation) => {
+      runningAnims.current.push(animation)
+      return animation
+    }
+
+    // --- Phase 1: open space — continuing lines slide apart (FLIP play) ---
+    continuing.forEach((id) => {
+      const node = lineRefs.current.get(id)
+      const prev = prevRects.current.get(id)
+      const next = finalRects.get(id)
+      if (!node || !prev || !next) {
+        if (node) {
+          node.style.transform = ""
+        }
+        return
+      }
+      const dy = prev.top - next.top
+      const dx = prev.left - next.left
+      if (Math.abs(dy) < 0.5 && Math.abs(dx) < 0.5) {
+        node.style.transform = ""
+        return
+      }
+      // Clear the invert style so WAAPI owns transform from the first frame.
+      node.style.transform = ""
+      play(
+        node.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px)` },
+            { transform: "translate(0px, 0px)" },
+          ],
+          { duration: OPEN_MS, easing: EASING, fill: "both" }
+        )
       )
     })
 
-    const clear = window.setTimeout(() => {
-      captureRects()
-    }, TRANSITION_MS + 40)
+    grownScopes.forEach((scope) => {
+      const bar = scopeRefs.current.get(scope.key)
+      const prevHeight = prevScopeHeights.current.get(scope.key)
+      if (!bar || prevHeight === undefined || newScopes.includes(scope.key)) {
+        return
+      }
+      play(
+        bar.animate(
+          [
+            { height: `${prevHeight}px` },
+            { height: `${scope.height}px` },
+          ],
+          { duration: OPEN_MS, easing: EASING, fill: "both" }
+        )
+      )
+    })
 
-    return () => window.clearTimeout(clear)
-  }, [animate, captureRects, lines, step])
+    // --- Phase 2 (overlap / stagger): bars draw + lines fade/zoom in ---
+    // Keep fill:"both" so delayed entrances stay hidden (scaleY 0 / opacity 0)
+    // during the open-space phase instead of flashing the final look.
+    newScopes.forEach((key, scopeIndex) => {
+      const bar = scopeRefs.current.get(key)
+      if (!bar) {
+        return
+      }
+      play(
+        bar.animate(
+          [
+            { transform: "scaleY(0)", opacity: 0 },
+            { transform: "scaleY(1)", opacity: 1 },
+          ],
+          {
+            duration: ENTER_MS + 100,
+            delay: STAGGER_MS + scopeIndex * 40,
+            easing: EASING,
+            fill: "both",
+          }
+        )
+      )
+    })
+
+    incoming.forEach((id, index) => {
+      const content = contentRefs.current.get(id)
+      if (!content) {
+        return
+      }
+      play(
+        content.animate(
+          [
+            { opacity: 0, transform: "scale(0.96) translateY(8px)" },
+            { opacity: 1, transform: "scale(1) translateY(0px)" },
+          ],
+          {
+            duration: ENTER_MS,
+            delay: STAGGER_MS + index * LINE_STAGGER_MS,
+            easing: EASING,
+            fill: "both",
+          }
+        )
+      )
+    })
+
+    continuing.forEach((id) => {
+      const content = contentRefs.current.get(id)
+      const justif = content?.querySelector<HTMLElement>("[data-justif]")
+      const num = content?.querySelector<HTMLElement>("[data-linenum]")
+      ;[justif, num].forEach((el) => {
+        if (!el) {
+          return
+        }
+        play(
+          el.animate(
+            [
+              { opacity: 0.35, filter: "blur(1px)" },
+              { opacity: 1, filter: "blur(0px)" },
+            ],
+            {
+              duration: ENTER_MS,
+              delay: STAGGER_MS,
+              easing: EASING,
+              fill: "both",
+            }
+          )
+        )
+      })
+    })
+
+    const doneAt =
+      OPEN_MS + STAGGER_MS + ENTER_MS + incoming.length * LINE_STAGGER_MS
+    const clear = window.setTimeout(() => {
+      runningAnims.current.forEach((animation) => {
+        try {
+          animation.commitStyles()
+        } catch {
+          // ignore
+        }
+        animation.cancel()
+      })
+      runningAnims.current = []
+
+      incoming.forEach((id) => {
+        const content = contentRefs.current.get(id)
+        if (content) {
+          content.style.opacity = ""
+          content.style.transform = ""
+          content.style.transformOrigin = ""
+        }
+      })
+      continuing.forEach((id) => {
+        const node = lineRefs.current.get(id)
+        if (node) {
+          node.style.transform = ""
+        }
+      })
+      scopes.forEach((scope) => {
+        const bar = scopeRefs.current.get(scope.key)
+        if (bar) {
+          bar.style.transform = ""
+          bar.style.opacity = ""
+          bar.style.height = `${scope.height}px`
+        }
+      })
+      captureSnapshot()
+      setAnimatingFlag(false)
+      setHoldGate((value) => value + 1)
+    }, doneAt + 30)
+
+    return () => {
+      window.clearTimeout(clear)
+      cancelRunning()
+      setAnimatingFlag(false)
+    }
+    // Intentionally keyed on `step` only so layout animations are not restarted by render identity churn.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [animate, step])
 
   const setLineRef = (id: LineId, node: HTMLDivElement | null) => {
     if (node) {
       lineRefs.current.set(id, node)
     } else {
       lineRefs.current.delete(id)
+    }
+  }
+
+  const setContentRef = (id: LineId, node: HTMLDivElement | null) => {
+    if (node) {
+      contentRefs.current.set(id, node)
+    } else {
+      contentRefs.current.delete(id)
+    }
+  }
+
+  const setScopeRef = (key: string, node: HTMLDivElement | null) => {
+    if (node) {
+      scopeRefs.current.set(key, node)
+      if (!animatingRef.current) {
+        const scope = scopes.find((entry) => entry.key === key)
+        if (scope) {
+          node.style.height = `${scope.height}px`
+        }
+      }
+    } else {
+      scopeRefs.current.delete(key)
     }
   }
 
@@ -441,6 +726,7 @@ export function ProofMockup({
 
   return (
     <div
+      ref={rootRef}
       className={cn("relative w-full", className)}
       data-proof-state={step}
       onMouseEnter={() => setPaused(true)}
@@ -498,13 +784,23 @@ export function ProofMockup({
               aria-label={`A ⇒ (B ⇒ A) — ${stepLabel(step, PROOF_STEP_COUNT)}`}
             >
               {scopes.map((scope) => (
-                <ScopeBracket
-                  key={`${scope.depth}-${scope.from}-${scope.to}`}
-                  top={scope.from * ROW_HEIGHT + 8}
-                  height={(scope.to - scope.from + 1) * ROW_HEIGHT - 6}
-                  left={scopeLeft(scope.depth)}
-                  animate={animate}
-                />
+                <div
+                  key={scope.key}
+                  ref={(node) => setScopeRef(scope.key, node)}
+                  data-scope={scope.key}
+                  className="pointer-events-none absolute z-10 origin-top drop-shadow-[0_0_5px_rgba(53,208,255,0.7)]"
+                  style={{
+                    top: scope.top,
+                    left: scopeLeft(scope.depth),
+                    width: 10,
+                  }}
+                >
+                  <div className="relative h-full">
+                    <div className="absolute top-0 left-0 h-2.5 w-2.5 border-t-2 border-l-2 border-[#35d0ff]" />
+                    <div className="absolute top-2.5 bottom-2.5 left-0 border-l-2 border-[#35d0ff]" />
+                    <div className="absolute bottom-0 left-0 h-2.5 w-2.5 border-b-2 border-l-2 border-[#35d0ff]" />
+                  </div>
+                </div>
               ))}
 
               {lines.map((line, index) => {
@@ -517,48 +813,51 @@ export function ProofMockup({
                     key={line.id}
                     ref={(node) => setLineRef(line.id, node)}
                     data-line-id={line.id}
-                    className={cn(
-                      "grid items-center will-change-transform",
-                      focused &&
-                        "animate-neon-glow mx-[-8px] rounded-xl border border-[rgba(0,172,231,0.5)] bg-linear-to-r from-[rgba(0,172,231,0.2)] to-[rgba(124,92,255,0.12)] px-2 sm:mx-[-12px] sm:px-3"
-                    )}
-                    style={{
-                      gridTemplateColumns: `${NUM_WIDTH}px minmax(0, 1fr) auto`,
-                      minHeight: ROW_HEIGHT,
-                    }}
+                    className="will-change-transform"
+                    style={{ minHeight: ROW_HEIGHT }}
                   >
-                    <span
-                      className="text-sm tabular-nums text-[#5f6d88] transition-[color] sm:text-base"
+                    <div
+                      ref={(node) => setContentRef(line.id, node)}
+                      className={cn(
+                        "grid h-full items-center",
+                        focused &&
+                          "animate-neon-glow mx-[-8px] rounded-xl border border-[rgba(0,172,231,0.5)] bg-linear-to-r from-[rgba(0,172,231,0.2)] to-[rgba(124,92,255,0.12)] px-2 sm:mx-[-12px] sm:px-3"
+                      )}
                       style={{
-                        transitionDuration: `${TRANSITION_MS}ms`,
-                        transitionTimingFunction: EASING,
+                        gridTemplateColumns: `${NUM_WIDTH}px minmax(0, 1fr) auto`,
+                        minHeight: ROW_HEIGHT,
                       }}
                     >
-                      ({index + 1})
-                    </span>
-                    <span
-                      className="text-[20px] leading-none italic text-[#f2f6ff] sm:text-[22px]"
-                      style={{ paddingLeft: formulaPadding(line.depth) }}
-                    >
-                      <FormulaTokens
-                        tokens={line.formula}
-                        hoveredProp={hoveredProp}
-                        onHover={setHoveredProp}
-                      />
-                    </span>
-                    <span
-                      key={`${line.id}-${justifText}`}
-                      className={cn(
-                        "proof-justif pl-2 text-right font-mono text-[10.5px] sm:text-[12.5px]",
-                        focused
-                          ? "text-[#5cffc4]"
-                          : isPending
-                            ? "text-[#ff5ca8]"
-                            : "text-[#7f8da9]"
-                      )}
-                    >
-                      {justifText}
-                    </span>
+                      <span
+                        data-linenum
+                        className="text-sm tabular-nums text-[#5f6d88] sm:text-base"
+                      >
+                        ({index + 1})
+                      </span>
+                      <span
+                        className="text-[20px] leading-none italic text-[#f2f6ff] sm:text-[22px]"
+                        style={{ paddingLeft: formulaPadding(line.depth) }}
+                      >
+                        <FormulaTokens
+                          tokens={line.formula}
+                          hoveredProp={hoveredProp}
+                          onHover={setHoveredProp}
+                        />
+                      </span>
+                      <span
+                        data-justif
+                        className={cn(
+                          "pl-2 text-right font-mono text-[10.5px] sm:text-[12.5px]",
+                          focused
+                            ? "text-[#5cffc4]"
+                            : isPending
+                              ? "text-[#ff5ca8]"
+                              : "text-[#7f8da9]"
+                        )}
+                      >
+                        {justifText}
+                      </span>
+                    </div>
                   </div>
                 )
               })}
