@@ -84,24 +84,25 @@ export async function fireProofConfetti(
     disableForReducedMotion: true,
   }
 
+  // Duration ≈ ticks / ~60fps. Keep this snappy (~0.7–0.9s), not a long float.
   instance({
     ...base,
     particleCount: 52,
     spread: 64,
-    startVelocity: 24,
-    ticks: 100,
-    gravity: 0.95,
-    decay: 0.92,
+    startVelocity: 32,
+    ticks: 52,
+    gravity: 1.25,
+    decay: 0.88,
     scalar: 0.95,
   })
   instance({
     ...base,
     particleCount: 24,
     spread: 96,
-    startVelocity: 14,
-    ticks: 80,
-    gravity: 1.05,
-    decay: 0.94,
+    startVelocity: 20,
+    ticks: 42,
+    gravity: 1.4,
+    decay: 0.9,
     scalar: 0.8,
   })
 }
