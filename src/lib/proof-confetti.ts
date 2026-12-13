@@ -84,25 +84,27 @@ export async function fireProofConfetti(
     disableForReducedMotion: true,
   }
 
-  // Duration ≈ ticks / ~60fps. Keep this snappy (~0.7–0.9s), not a long float.
+  // Speed = startVelocity + gravity. Lifetime = ticks (~60fps).
+  // Prefer a fast pop that clears the card quickly — don't cut ticks so low
+  // that particles vanish mid-flight.
   instance({
     ...base,
-    particleCount: 52,
-    spread: 64,
-    startVelocity: 32,
-    ticks: 52,
-    gravity: 1.25,
-    decay: 0.88,
+    particleCount: 55,
+    spread: 70,
+    startVelocity: 58,
+    ticks: 75,
+    gravity: 1.9,
+    decay: 0.9,
     scalar: 0.95,
   })
   instance({
     ...base,
-    particleCount: 24,
-    spread: 96,
-    startVelocity: 20,
-    ticks: 42,
-    gravity: 1.4,
-    decay: 0.9,
+    particleCount: 28,
+    spread: 110,
+    startVelocity: 42,
+    ticks: 65,
+    gravity: 2.15,
+    decay: 0.91,
     scalar: 0.8,
   })
 }
