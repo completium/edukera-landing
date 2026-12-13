@@ -398,7 +398,7 @@ function HeroSection({ copy }: { copy: SiteContent }) {
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
             <NeonButton href={appUrl} external className="w-full sm:w-auto">
               {copy.hero.launchApp}
-              <ExternalLinkIcon data-icon="inline-end" />
+              <ExternalLinkIcon />
             </NeonButton>
             <NeonButton href="#intro" variant="glass" className="w-full sm:w-auto">
               {copy.hero.learnMore}
@@ -445,7 +445,7 @@ function HeroSection({ copy }: { copy: SiteContent }) {
               className="w-full justify-center sm:w-auto"
             >
               {copy.hero.launchDoc}
-              <ExternalLinkIcon data-icon="inline-end" />
+              <ExternalLinkIcon />
             </NeonButton>
             <NeonButton
               href={quickTourUrl}
@@ -453,7 +453,7 @@ function HeroSection({ copy }: { copy: SiteContent }) {
               className="w-full justify-center sm:w-auto"
             >
               {copy.hero.tutorialCta}
-              <ExternalLinkIcon data-icon="inline-end" />
+              <ExternalLinkIcon />
             </NeonButton>
           </div>
         </div>
@@ -557,7 +557,7 @@ function TeachersSection({ copy }: { copy: SiteContent }) {
           <div>
             <NeonButton href={appUrl} external>
               {copy.teachers.button}
-              <ExternalLinkIcon data-icon="inline-end" />
+              <ExternalLinkIcon />
             </NeonButton>
           </div>
         </div>
@@ -777,7 +777,7 @@ function FinalCtaSection({ copy }: { copy: SiteContent }) {
         <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
           <NeonButton href={appUrl} external>
             {copy.hero.launchApp}
-            <ExternalLinkIcon data-icon="inline-end" />
+            <ExternalLinkIcon />
           </NeonButton>
           <NeonButton href={appUrl} external variant="glass">
             {copy.teachers.button}
