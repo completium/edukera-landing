@@ -7,6 +7,7 @@ import {
   useState,
 } from "react"
 
+import { fireProofConfetti } from "@/lib/proof-confetti"
 import { cn } from "@/lib/utils"
 
 type PropName = "A" | "B"
@@ -322,6 +323,7 @@ export function ProofMockup({
   const reducedMotion = usePrefersReducedMotion()
 
   const rootRef = useRef<HTMLDivElement>(null)
+  const confettiCanvasRef = useRef<HTMLCanvasElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const lineRefs = useRef(new Map<LineId, HTMLDivElement>())
   const contentRefs = useRef(new Map<LineId, HTMLDivElement>())
@@ -400,6 +402,35 @@ export function ProofMockup({
 
     return () => window.clearTimeout(timer)
   }, [captureSnapshot, complete, forcedState, holdGate, paused, step])
+
+  // Confetti when the proof reaches its final complete state (and again each loop).
+  // Skip ?proofStep=1..3 deep links and prefers-reduced-motion.
+  useEffect(() => {
+    if (!complete || reducedMotion) {
+      return
+    }
+    if (
+      typeof forcedState === "number" &&
+      forcedState >= 1 &&
+      forcedState < PROOF_STEP_COUNT
+    ) {
+      return
+    }
+
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      if (cancelled) {
+        return
+      }
+      // Magic UI demo: fire({}) on a canvas that fills the card.
+      void fireProofConfetti(confettiCanvasRef.current)
+    }, 0)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [complete, forcedState, reducedMotion, step])
 
   // Keep scope heights on the DOM (not React style) so WAAPI height tweens
   // are not reset by a later render.
@@ -769,7 +800,13 @@ export function ProofMockup({
             "linear-gradient(140deg, rgba(53,208,255,0.8), rgba(124,92,255,0.35) 40%, rgba(255,92,168,0.6))",
         }}
       >
-        <div className="rounded-[25px] bg-linear-to-b from-[rgba(18,24,44,0.96)] to-[rgba(10,14,28,0.98)] px-4 py-5 sm:px-6 sm:py-6">
+        <div className="relative rounded-[25px] bg-linear-to-b from-[rgba(18,24,44,0.96)] to-[rgba(10,14,28,0.98)] px-4 py-5 sm:px-6 sm:py-6">
+          <canvas
+            ref={confettiCanvasRef}
+            aria-hidden
+            data-proof-confetti=""
+            className="pointer-events-none absolute top-0 left-0 z-0 size-full"
+          />
           <div className="mb-5 flex items-center gap-2">
             <span className="size-2.5 rounded-full bg-[#ff5f57]" aria-hidden />
             <span className="size-2.5 rounded-full bg-[#febc2e]" aria-hidden />
