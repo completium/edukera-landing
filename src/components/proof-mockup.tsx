@@ -7,6 +7,7 @@ import {
   useState,
 } from "react"
 
+import { fireProofConfetti } from "@/lib/proof-confetti"
 import { cn } from "@/lib/utils"
 
 type PropName = "A" | "B"
@@ -400,6 +401,34 @@ export function ProofMockup({
 
     return () => window.clearTimeout(timer)
   }, [captureSnapshot, complete, forcedState, holdGate, paused, step])
+
+  // Confetti when the proof reaches its final complete state (and again each loop).
+  // Skip ?proofStep=1..3 deep links and prefers-reduced-motion.
+  useEffect(() => {
+    if (!complete || reducedMotion) {
+      return
+    }
+    if (
+      typeof forcedState === "number" &&
+      forcedState >= 1 &&
+      forcedState < PROOF_STEP_COUNT
+    ) {
+      return
+    }
+
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      if (cancelled) {
+        return
+      }
+      void fireProofConfetti(rootRef.current)
+    }, 280)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [complete, forcedState, reducedMotion, step])
 
   // Keep scope heights on the DOM (not React style) so WAAPI height tweens
   // are not reset by a later render.
